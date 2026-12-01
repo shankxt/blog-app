@@ -395,6 +395,80 @@ const getMyBlogs = async (req, res) => {
   }
 };
 
+// Controller for fetching all blogs across all users (Admin only)
+const getAllBlogsAdmin = async (req, res) => {
+  try {
+    // Get page number through query parameters
+    // Default page will be 1 if page is not provided
+    const page = Number(req.query.page ?? 1);
+
+    // Validate page number
+    // Page must be a positive integer
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Incorrect page value",
+      });
+    }
+
+    // Maximum number of blogs displayed on one page
+    const limit = 10;
+
+    // Calculate how many documents should be skipped
+    const skip = (page - 1) * limit;
+
+    // Count all blogs across all users
+    const totalBlogs = await Blog.countDocuments();
+
+    // Calculate total number of pages
+    const totalPages = Math.ceil(totalBlogs / limit);
+
+    // Fetch all blogs with sorting and pagination
+    const blogs = await Blog.find()
+      .populate("author", "username email")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    // Return an empty array if no blogs are available
+    if (blogs.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: "No blogs available",
+        pagination: {
+          currentPage: page,
+          totalBlogs,
+          totalPages,
+          hasNextPage: page < totalPages,
+          hasPrevPage: page > 1,
+        },
+        blogs: [],
+      });
+    }
+
+    // Successfully return all blogs
+    return res.status(200).json({
+      success: true,
+      message: "All blogs fetched successfully",
+      pagination: {
+        currentPage: page,
+        totalBlogs,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
+      blogs,
+    });
+  } catch (err) {
+    console.error("Get All Blogs Admin Error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // Export all blog controllers to use them inside routes
 module.exports = {
   createBlog,
@@ -403,4 +477,6 @@ module.exports = {
   updateBlog,
   deleteBlog,
   getMyBlogs,
+  getAllBlogsAdmin,
+  
 };
