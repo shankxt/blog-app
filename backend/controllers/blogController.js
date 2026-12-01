@@ -345,6 +345,56 @@ const deleteBlog = async (req, res) => {
     });
   }
 };
+
+const getMyBlogs = async (req, res) => {
+  try {
+    const id = req.user.userId;
+
+    // Get page number through query parameters
+    // Default page will be 1 if page is not provided
+    const page = Number(req.query.page ?? 1);
+
+    // Validate page number
+    // Page must be a positive integer
+    if (!Number.isInteger(page) || Number.isNaN(page) || page < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Incorrect page value",
+      });
+    }
+
+    const limit = 10;
+    const skip = (page - 1) * limit;
+    const authorFilter = { author: id };
+
+    const totalBlogs = await Blog.countDocuments(authorFilter);
+    const totalPages = Math.ceil(totalBlogs / limit);
+    const blogs = await Blog.find(authorFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    return res.status(200).json({
+      success: true,
+      message:
+        blogs.length === 0 ? "No blogs found" : "Blogs fetched successfully",
+      pagination: {
+        currentPage: page,
+        totalPages,
+        totalBlogs,
+        limit,
+      },
+      blogs,
+    });
+  } catch (err) {
+    console.error("Get My Blogs Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // Export all blog controllers to use them inside routes
 module.exports = {
   createBlog,
@@ -352,4 +402,5 @@ module.exports = {
   getSingleBlog,
   updateBlog,
   deleteBlog,
+  getMyBlogs,
 };
