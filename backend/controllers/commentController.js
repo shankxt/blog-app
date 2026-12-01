@@ -127,9 +127,9 @@ const deleteComment = async (req, res) => {
       success: true,
       message: "Comment deleted successfully",
     });
-  } catch (error) {
+  } catch (err) {
     // Log unexpected errors for debugging
-    console.error("Delete Comment Error:", error);
+    console.error("Delete Comment Error:", err);
 
     // Return a generic server error response
     return res.status(500).json({
