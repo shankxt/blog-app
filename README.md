@@ -1,254 +1,143 @@
-# Blog Platform --- MERN Application
+# Blog Platform — MERN Application
 
-A full-stack blog platform built with MongoDB, Express.js, React, and
-Node.js. The backend feature implementation is complete. The next
-milestone is a read-only architecture review followed by comprehensive
-backend testing, then frontend development and full-stack integration.
+A full-stack blog platform built with MongoDB, Express.js, React, Vite, Tailwind CSS, and Node.js using HTTP-only JWT cookie authentication.
 
 ## Project Status
 
-Area Status
+| Phase | Area | Status | Notes |
+| :---: | :--- | :--- | :--- |
+| **1** | Backend Architecture Review | **Complete** | Read-only review of routes, middleware, models, and controllers |
+| **2** | Comprehensive Backend Testing (Baseline) | **Complete** | 76 tests executed against isolated `blog-app-test` DB: **57 Passed, 19 Failed** |
+| **3** | Frontend Product & Design Planning | **Complete** | Selected **Option A — Broadsheet Editorial** design system |
+| **4** | React Frontend Implementation | **Complete** | Built in JS with React 19, Vite 6, React Router 7, Tailwind CSS v4 |
+| **5** | Browser E2E Integration Testing | **Deferred / Not Run** | Stage 1 & Stage 2 browser tests deferred due to Chrome DevTools MCP connection issue with Brave Browser |
+| **6** | Backend Fixes, Prod Config, Regression & Docs | **Complete** | Approved fixes applied; **76/76** backend regression tests passed on `blog-app-test`; frontend build passed; browser E2E & screenshots remain deferred |
 
 ---
 
-Backend feature implementation Complete
-Backend architecture review Next
-Comprehensive backend testing Pending
-React frontend Pending
-Frontend/backend integration Pending
-End-to-end testing and deployment Pending
-
-> **Important workflow decision:** The existing backend is the baseline.
-> The architecture review is initially read-only: inspect and document
-> the current structure and design, but do not refactor, reorganize,
-> rename, or modify working backend code. The next phase is
-> comprehensive testing of the existing backend. Any proposed code
-> change must be explained and approved before it is made.
-
-## Implemented Backend Features
-
-### Authentication and users
-
-- User registration and login
-- Password hashing
-- JWT-based authentication using an HTTP cookie
-- User roles: `user` and `admin`
-- Get current user's profile
-
-### Blogs
-
-- Create a blog
-- Get recent blogs published within the latest 24 hours
-- Paginated blog feed (10 blogs per page)
-- Get a single blog
-- Update a blog with author ownership checks
-- Delete a blog with author ownership checks
-- Get the authenticated user's blogs with pagination
-
-### Comments
-
-- Add a comment to a blog
-- Delete a comment with ownership checks
-
-### Admin functionality
-
-- Admin authorization middleware
-- Get all blogs across users with pagination
-- Delete any blog
-- Get all users with pagination
-- Delete a user and associated blog/comment content
-
 ## Tech Stack
 
-### Backend
+### Backend (`backend/`)
+- Node.js & Express 5 (`^5.3.0`)
+- MongoDB & Mongoose 9 (`^9.12.2`)
+- `jsonwebtoken` + `cookie-parser` (`httpOnly` JWT cookie auth)
+- `bcryptjs` password hashing
+- `cors` (explicit `CORS_ORIGIN` allowlist with `credentials: true`)
+- `dotenv`
 
-- Node.js
-- Express.js
-- MongoDB
-- Mongoose
-- JWT
-- Cookie-based authentication
+### Frontend (`frontend/`)
+- React 19 (`^19.0.0`) & React DOM (JavaScript, no TypeScript)
+- React Router DOM 7 (`^7.1.0`)
+- Vite 6 (`^6.0.0`) & `@vitejs/plugin-react`
+- Tailwind CSS v4 (`^4.0.0`) & `@tailwindcss/vite`
 
-### Frontend (planned)
+---
 
-- React
-- Vite
-- JavaScript (not TypeScript)
-- Tailwind CSS
+## Implemented Features & Verified API Contracts
 
-The exact frontend libraries and supporting tools should be selected
-during frontend planning based on actual requirements, not added
-automatically.
+All API routes are mounted in [backend/app.js](./backend/app.js) and return JSON responses (including 404 routes and malformed JSON errors).
 
-## Main Domain Models
+### Authentication (`/api/auth`)
+- `POST /api/auth/register` — Registers a `"user"` account (client-supplied `role` ignored); validates non-empty `username`, valid email format, and raw `password` (`>= 6` chars, non-whitespace, never trimmed before hashing).
+- `POST /api/auth/login` — Verifies credentials and sets `token` cookie (`httpOnly: true`, `sameSite: "lax"`, `secure: true` in production, 7-day `maxAge`).
+- `POST /api/auth/logout` — Clears `token` cookie.
 
-### User
+### Users & Admin User Management (`/api/users`)
+- `GET /api/users/me` *(authenticated)* — Verifies JWT and loads the current user from MongoDB (rejecting deleted users with `401`). Returns `{ userId, username, email, role, profileImage, iat, exp }` (never `password`).
+- `GET /api/users/admin/users?page=1` *(admin)* — Paginated (`limit = 10`) list of users excluding `password`, with `{ currentPage, totalUsers, totalPages, hasNextPage, hasPrevPage }`.
+- `DELETE /api/users/admin/users/:id` *(admin)* — Deletes a non-admin user (cannot delete self or other admins), deletes their blogs, and pulls their comments from other blogs.
 
-Current known fields: - `username` --- required string - `email` ---
-required, unique, lowercase string - `password` --- required, hashed
-before storage - `profileImage` --- optional string, defaults to an
-empty string - `role` --- `user` or `admin`, defaults to `user` -
-`createdAt` / `updatedAt` --- Mongoose timestamps
+### Blogs & Admin Blog Management (`/api/blogs`)
+- `POST /api/blogs` *(authenticated)* — Creates a blog (`title`, `content`, optional string `image`).
+- `GET /api/blogs?page=1` — Public paginated feed (`limit = 10`) of blogs published within the **latest 24 hours**, newest first.
+- `GET /api/blogs/my?page=1` *(authenticated)* — Paginated (`limit = 10`) list of the signed-in user's blogs across all dates, including `hasNextPage` and `hasPrevPage`.
+- `GET /api/blogs/:id` — Returns single blog with `author` populated (`_id`, `username`, `email`).
+- `PUT /api/blogs/:id` *(authenticated owner)* — Updates `title`, `content`, and/or `image`.
+- `DELETE /api/blogs/:id` *(authenticated owner)* — Deletes own blog.
+- `GET /api/blogs/admin/blogs?page=1` *(admin)* — Paginated (`limit = 10`) list of all blogs across all users and dates with `author` (`username`, `email`).
+- `DELETE /api/blogs/admin/blogs/:id` *(admin)* — Deletes any blog.
 
-### Blog
+### Comments (`/api/blogs/:id/comments`)
+- `POST /api/blogs/:id/comments` *(authenticated)* — Appends a trimmed comment to `blog.comments`.
+- `DELETE /api/blogs/:id/comments/:commentId` *(authenticated comment owner)* — Removes own comment from `blog.comments`.
 
-The current blog model includes: - `title` - `content` - `image`
-(optional) - `author` (reference to User) - `comments` (embedded comment
-subdocuments) - timestamps
+---
 
-### Comment
+## Environment Variables
 
-Comments are embedded in the Blog document. Each comment includes: -
-`user` --- reference to User - `text` --- required trimmed string -
-timestamps
+### Backend (`backend/.env`)
+See [backend/.env.example](./backend/.env.example):
 
-Always inspect the actual model files before relying on or changing
-these fields. This README is a project overview, not a replacement for
-source code.
+| Variable | Description | Example |
+| :--- | :--- | :--- |
+| `PORT` | Backend HTTP port | `5000` |
+| `MONGODB_URI` | MongoDB connection URI | `mongodb+srv://...` |
+| `JWT_SECRET` | Secret key for signing JWT cookies | `<long-random-secret>` |
+| `NODE_ENV` | `development` or `production` | `development` |
+| `CORS_ORIGIN` | Comma-separated allowlist of allowed browser origins | `http://localhost:5173,http://127.0.0.1:5173` |
 
-## API Modules
+> Startup fails fast if `MONGODB_URI` or `JWT_SECRET` is missing, or if the initial database connection fails.
 
-The application currently organizes backend responsibilities into: -
-**Auth:** registration and login - **Users:** profile and admin user
-management - **Blogs:** blog CRUD, recent feed, user's own blogs, and
-admin blog management - **Comments:** add and delete comments -
-**Middleware:** authentication and admin authorization
+### Frontend (`frontend/.env`)
+See [frontend/.env.example](./frontend/.env.example):
 
-Use the actual route files as the source of truth for exact endpoint
-paths and HTTP methods.
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | Leave empty when using Vite dev proxy or same-origin reverse proxy | `""` |
+| `VITE_DEV_API_TARGET` | Dev proxy target in `frontend/vite.config.js` | `http://localhost:5000` |
 
-## Agreed Development Workflow
-
-### Phase 1 --- Backend Architecture Review (read-only)
-
-Review the existing backend as it is. The purpose is to understand and
-document it, not to redesign it.
-
-Review: - Folder structure and separation of responsibilities -
-Route-to-controller-to-model flow - Authentication and authorization
-flow - Data models and relationships - Validation and error-handling
-patterns - Pagination and query patterns - Configuration and
-environment-variable usage - Existing security and deployment
-considerations
-
-**Constraints:** - Do not change backend files during this review. - Do
-not refactor or reorganize working code. - Do not add new backend
-features. - Record observations as `Current behavior`, `Potential risk`,
-and `Recommendation`. - Separate confirmed defects from optional
-improvements. - Ask before making any code change.
-
-### Phase 2 --- Comprehensive Backend Testing
-
-After the architecture review, test the complete backend against its
-actual API contract.
-
-Testing should cover: - Happy paths for every endpoint - Missing,
-invalid, malformed, and boundary-case inputs - Authentication and
-authorization - Ownership and role restrictions - Pagination and empty
-results - Database side effects and related data cleanup - Error
-responses and unexpected failures where practical - Regression checks to
-ensure one feature does not break another
-
-Use Postman (or the project's existing API testing setup). Keep a test
-matrix with: - Feature / endpoint - Scenario - Request setup - Expected
-status and response - Actual result - Pass / Fail - Notes or defect
-reference
-
-Do not mark a test as passed without executing it and checking the
-actual response and relevant database state.
-
-If a test exposes a defect: 1. Record the reproduction steps and
-evidence. 2. Explain the impact and likely cause. 3. Propose the
-smallest safe fix. 4. Ask for approval before modifying backend code. 5.
-Re-run the failed test and relevant regression tests after an approved
-fix.
-
-### Phase 3 --- Frontend Discovery and UX Direction
-
-Before writing components, establish a distinctive visual direction.
-Avoid default, repetitive AI-generated dashboard/blog templates.
-
-The design process should include: - Product goals and primary user
-journeys - Audience assumptions and content hierarchy - A distinct
-visual concept and design rationale - Typography system and readable
-type scale - Color system with accessible contrast - Spacing, grid,
-layout, and responsive rules - Component patterns and interaction
-states - Accessibility and keyboard behavior - Mobile, tablet, and
-desktop behavior - Loading, empty, error, success, and disabled states
-
-Create a small design system before scaling the UI. The interface should
-feel cohesive and intentional rather than a collection of unrelated
-screens.
-
-### Phase 4 --- React Frontend Development
-
-Build the frontend in JavaScript using React, Vite, and Tailwind CSS
-unless the project owner approves a different stack.
-
-Expected product areas: - Authentication: registration and login - Blog
-home feed and pagination - Single blog view - Comments - Create, edit,
-and delete blog flows - User profile and My Blogs - Admin dashboard and
-management screens
-
-Use reusable components and clear feature boundaries. Apply React
-fundamentals appropriately: props, state, effects, forms, conditional
-rendering, lists/keys, and routing. Avoid unnecessary abstractions and
-overengineering.
-
-### Phase 5 --- Frontend / Backend Integration
-
-- Connect the frontend to the deployed or configured backend API.
-- Handle cookie-based authentication and credentialed requests
-  correctly.
-- Implement protected routes and role-aware navigation.
-- Integrate pagination and all implemented backend workflows.
-- Handle loading, empty, validation, network, and server-error states.
-- Verify that frontend permissions never replace backend
-  authorization.
-
-### Phase 6 --- Full-Stack QA and Release
-
-- Test complete user journeys for normal users and admins.
-- Test responsive layouts and accessibility.
-- Verify production environment variables, CORS, cookies, and hosting
-  configuration.
-- Fix approved defects and rerun regression tests.
-- Complete project documentation, setup instructions, screenshots, and
-  deployment details.
-
-## Security and Quality Notes for Review
-
-These are review topics, not instructions to change the backend
-immediately: - Confirm registration cannot let a public client
-self-assign the `admin` role. - Review JWT role claims and how role
-changes or deleted accounts affect existing tokens. - Confirm password
-hashes are excluded from all API responses. - Review cookie flags, CORS
-credentials, and HTTPS production behavior. - Review rate limiting,
-request body limits, and security headers. - Review validation
-consistency and safe error responses. - Review the behavior of
-multi-step user deletion and related-content cleanup. - Review database
-indexes against actual query patterns. - Confirm secrets are not
-committed and provide a safe `.env.example`.
+---
 
 ## Local Setup
 
-The exact scripts and environment variable names must be checked in the
-current `package.json` and configuration files.
+### 1. Backend
+```bash
+cd backend
+npm install
+# Create .env from .env.example and set MONGODB_URI and JWT_SECRET
+npm run dev
+```
 
-Typical setup:
+### 2. Frontend
+```bash
+cd frontend
+npm install
+# Optional: copy .env.example to .env
+npm run dev
+```
+Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://localhost:5000` automatically.
 
-1.  Clone the repository.
-2.  Install dependencies with `npm install`.
-3.  Create a local `.env` file using the project's actual required
-    variable names.
-4.  Start MongoDB or configure the correct MongoDB connection.
-5.  Run the development script defined in `package.json`.
+---
 
-Never commit `.env` files, database credentials, JWT secrets, or real
-user data.
+## Production Deployment (Same-Origin Reverse Proxy)
+
+This application is configured for **same-origin reverse proxy** hosting in production:
+
+1. Build the frontend static bundle:
+   ```bash
+   cd frontend
+   npm run build
+   ```
+   Keep `VITE_API_BASE_URL` blank so API calls target `/api/*` on the same origin.
+2. Run the backend with production environment variables:
+   - `NODE_ENV=production` (enables `trust proxy` = `1` and `secure: true` cookies over HTTPS)
+   - `MONGODB_URI=<production-uri>`
+   - `JWT_SECRET=<strong-random-secret>`
+   - `CORS_ORIGIN=https://yourdomain.com`
+3. Configure your reverse proxy (Nginx, Caddy, Cloudflare, Vercel rewrites, etc.) on `https://yourdomain.com` to:
+   - Serve `frontend/dist` for application routes (with SPA fallback to `index.html`)
+   - Proxy `/api/*` to the Node/Express backend and forward `Host`, `X-Forwarded-For`, and `X-Forwarded-Proto` headers over HTTPS.
+
+Because UI and `/api/*` share the same origin over HTTPS, `httpOnly`, `secure`, `SameSite=Lax` authentication cookies work without cross-site cookie exceptions.
+
+---
+
+## Testing & Verification Summary
+
+- **Backend 76-Test Regression Suite (Phase 6):** **76 Passed, 0 Failed, 0 Blocked** against the isolated `blog-app-test` database (covering auth, validation, `/api/users/me` DB check & deleted-user rejection, blogs, 24h feed, pagination bounds, comments, admin endpoints, cascade deletion, 404 JSON, and malformed JSON).
+- **Frontend Production Build:** `npm --prefix frontend run build` succeeded (`67 modules transformed`, `0` errors).
+- **Browser E2E & Responsive/Accessibility Visual QA (Phase 5):** **Deferred / Not Run** (reason: Chrome DevTools MCP connection issue with Brave Browser). UI screenshots and live browser walkthroughs will be added once Phase 5 is resumed.
 
 ## Contribution / Agent Guidance
 
-Read [`AGENTS.md`](./AGENTS.md) before making project changes. It
-defines the agreed workflow, constraints, frontend quality expectations,
-and approval requirements.
+See [AGENTS.md](./AGENTS.md) for engineering standards and collaboration guidelines.

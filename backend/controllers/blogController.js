@@ -5,14 +5,34 @@ const Blog = require("../models/blogModel");
 const createBlog = async (req, res) => {
   try {
     // Extract blog details from request body
-    const { title, content, image } = req.body;
+    const { title, content, image } = req.body || {};
 
     // Validate required fields
-    // trim() removes extra whitespace from the beginning and end
-    if (!title || !title.trim() || !content || !content.trim()) {
+    if (title === undefined || content === undefined) {
       return res.status(400).json({
         success: false,
         message: "Please provide both title and content",
+      });
+    }
+
+    if (typeof title !== "string" || typeof content !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Title and content must be strings",
+      });
+    }
+
+    if (!title.trim() || !content.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide both title and content",
+      });
+    }
+
+    if (image !== undefined && (image === null || typeof image !== "string")) {
+      return res.status(400).json({
+        success: false,
+        message: "Image must be a string",
       });
     }
 
@@ -21,7 +41,7 @@ const createBlog = async (req, res) => {
     const blog = await Blog.create({
       title,
       content,
-      image,
+      image: image !== undefined ? image.trim() : "",
       author: req.user.userId,
     });
 
@@ -33,8 +53,7 @@ const createBlog = async (req, res) => {
       blog: blog,
     });
   } catch (err) {
-    // TODO: Replace demo error handling with proper error logging later
-    // 500 -> Internal server error
+    console.error("Create Blog Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -118,8 +137,8 @@ const getAllBlogs = async (req, res) => {
           totalPages,
 
           // Check whether next and previous pages exist
-          hasNextPage: page < totalPages,
-          hasPrevPage: page > 1,
+          hasNextPage: totalPages > 0 && page < totalPages,
+          hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
         },
 
         // Return an empty array when no blogs are found
@@ -137,8 +156,8 @@ const getAllBlogs = async (req, res) => {
         currentPage: page,
         totalBlogs,
         totalPages,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
+        hasNextPage: totalPages > 0 && page < totalPages,
+        hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
       },
 
       // Return fetched blog documents
@@ -169,8 +188,7 @@ const getSingleBlog = async (req, res) => {
 
     // Find blog by ID
     // populate() replaces author ObjectId with selected user details
-    // Only fullName and email fields will be fetched from User model
-    const blog = await Blog.findById(id).populate("author", "fullName email");
+    const blog = await Blog.findById(id).populate("author", "username email");
 
     // Check whether the requested blog exists
     if (!blog) {
@@ -202,7 +220,7 @@ const updateBlog = async (req, res) => {
     const id = req.params.id;
 
     // Extract updated blog details from request body
-    const { title, content, image } = req.body;
+    const { title, content, image } = req.body || {};
 
     // Validate MongoDB ObjectId before querying database
     if (!mongoose.isValidObjectId(id)) {
@@ -377,12 +395,14 @@ const getMyBlogs = async (req, res) => {
     return res.status(200).json({
       success: true,
       message:
-        blogs.length === 0 ? "No blogs found" : "Blogs fetched successfully",
+        blogs.length === 0 ? "No blogs available" : "Blogs fetched successfully",
       pagination: {
         currentPage: page,
         totalPages,
         totalBlogs,
         limit,
+        hasNextPage: totalPages > 0 && page < totalPages,
+        hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
       },
       blogs,
     });
@@ -439,8 +459,8 @@ const getAllBlogsAdmin = async (req, res) => {
           currentPage: page,
           totalBlogs,
           totalPages,
-          hasNextPage: page < totalPages,
-          hasPrevPage: page > 1,
+          hasNextPage: totalPages > 0 && page < totalPages,
+          hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
         },
         blogs: [],
       });
@@ -454,8 +474,8 @@ const getAllBlogsAdmin = async (req, res) => {
         currentPage: page,
         totalBlogs,
         totalPages,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
+        hasNextPage: totalPages > 0 && page < totalPages,
+        hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
       },
       blogs,
     });

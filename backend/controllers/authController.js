@@ -2,23 +2,70 @@ const User = require("../models/userModel");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const getCookieOptions = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+});
+
 // Controller for registering a new user
 const registerUser = async (req, res) => {
   try {
     // Extract user details from request body
-    const { username, email, password } = req.body;
+    const { username, email, password } = req.body || {};
 
-    // Validate all required fields
-    if (!username || !email || !password) {
+    // Validate all required fields exist
+    if (username === undefined || email === undefined || password === undefined) {
       return res.status(400).json({
         success: false,
         message: "All fields are required",
       });
     }
 
-    // Normalize email to maintain consistency
-    // trim() removes extra spaces and toLowerCase() converts email to lowercase
+    if (
+      typeof username !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Username, email, and password must be strings",
+      });
+    }
+
+    const trimmedUsername = username.trim();
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (!trimmedUsername || !normalizedEmail || password.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
+
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid email format",
+      });
+    }
+
+    // Preserve original password; reject whitespace-only or < 6 chars before hashing
+    if (password.trim().length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Password cannot be empty or whitespace only",
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 6 characters long",
+      });
+    }
 
     // Check whether a user already exists with the provided email
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -35,9 +82,9 @@ const registerUser = async (req, res) => {
     // 10 represents the salt rounds used by bcrypt
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create a new user document in MongoDB
-    const user = await User.create({
-      username,
+    // Create a new user document in MongoDB (role always defaults to "user")
+    await User.create({
+      username: trimmedUsername,
       email: normalizedEmail,
       password: hashedPassword,
     });
@@ -49,11 +96,17 @@ const registerUser = async (req, res) => {
       message: "User registered successfully",
     });
   } catch (err) {
-    // Handle unexpected server errors
+    if (err?.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: "User already exists",
+      });
+    }
+
+    console.error("Register User Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: err.message, // TODO: Recommended: Remove this for production level code
     });
   }
 };
@@ -62,18 +115,32 @@ const registerUser = async (req, res) => {
 const loginUser = async (req, res) => {
   try {
     // Extract login credentials from request body
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     // Validate required login fields
-    if (!email || !password) {
+    if (email === undefined || password === undefined) {
       return res.status(400).json({
         success: false,
         message: "All fields are required",
       });
     }
 
-    // Normalize email before searching in database
+    if (typeof email !== "string" || typeof password !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password must be strings",
+      });
+    }
+
+    // Normalize email before searching in database; preserve raw password
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || password.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
 
     // Find user using normalized email
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -103,10 +170,6 @@ const loginUser = async (req, res) => {
     }
 
     // Generate JWT token after successful authentication
-    // Payload contains the logged-in user's ID
-    // JWT_SECRET is used to sign the token
-    // Token expires after 7 days
-
     const token = jwt.sign(
       {
         userId: existingUser._id,
@@ -118,15 +181,7 @@ const loginUser = async (req, res) => {
 
     // Store JWT token inside an HTTP cookie
     res.cookie("token", token, {
-      // Prevent client-side JavaScript from accessing the cookie
-      httpOnly: true,
-
-      // Allow cookies only over HTTPS in production
-      secure: process.env.NODE_ENV === "production",
-
-      // Control cross-site cookie sending behavior
-      sameSite: "lax",
-
+      ...getCookieOptions(),
       // Cookie expiration time: 7 days in milliseconds
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -137,7 +192,7 @@ const loginUser = async (req, res) => {
       message: "Login successful",
     });
   } catch (err) {
-    // Handle unexpected server errors
+    console.error("Login User Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -150,19 +205,15 @@ const logoutUser = async (req, res) => {
   try {
     // Clear the authentication cookie from the client's browser
     // Cookie options should match the options used while setting the cookie
-    res.clearCookie("token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
+    res.clearCookie("token", getCookieOptions());
 
     // Return successful logout response
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Logout successful",
     });
   } catch (err) {
-    // Handle unexpected server errors
+    console.error("Logout User Error:", err);
     return res.status(500).json({
       success: false,
       message: "Internal server error",

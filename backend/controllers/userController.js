@@ -54,8 +54,8 @@ const getAllUsers = async (req, res) => {
           currentPage: page,
           totalUsers,
           totalPages,
-          hasNextPage: page < totalPages,
-          hasPrevPage: page > 1,
+          hasNextPage: totalPages > 0 && page < totalPages,
+          hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
         },
         users: [],
       });
@@ -69,8 +69,8 @@ const getAllUsers = async (req, res) => {
         currentPage: page,
         totalUsers,
         totalPages,
-        hasNextPage: page < totalPages,
-        hasPrevPage: page > 1,
+        hasNextPage: totalPages > 0 && page < totalPages,
+        hasPrevPage: totalPages > 0 && page > 1 && page <= totalPages,
       },
       users,
     });

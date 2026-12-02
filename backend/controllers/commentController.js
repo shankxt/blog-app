@@ -27,7 +27,7 @@ const addComment = async (req, res) => {
     }
 
     // Get the comment text from request body
-    const { text } = req.body;
+    const { text } = req.body || {};
 
     // Validate comment text to ensure it is a string
     if (typeof text !== "string") {
