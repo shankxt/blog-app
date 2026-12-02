@@ -469,6 +469,47 @@ const getAllBlogsAdmin = async (req, res) => {
   }
 };
 
+// Controller for deleting any blog (Admin only)
+const deleteAnyBlog = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Validate blog ID
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid blog ID",
+      });
+    }
+
+    // Find the blog by ID
+    const blog = await Blog.findById(id);
+
+    // Check whether the blog exists
+    if (!blog) {
+      return res.status(404).json({
+        success: false,
+        message: "Blog not found",
+      });
+    }
+
+    // Delete the blog without checking ownership
+    await blog.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: "Blog deleted successfully by admin",
+    });
+  } catch (err) {
+    console.error("Admin Delete Blog Error:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // Export all blog controllers to use them inside routes
 module.exports = {
   createBlog,
@@ -478,5 +519,5 @@ module.exports = {
   deleteBlog,
   getMyBlogs,
   getAllBlogsAdmin,
-  
+  deleteAnyBlog
 };

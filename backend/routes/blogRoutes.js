@@ -6,6 +6,7 @@ const {
   deleteBlog,
   getMyBlogs,
   getAllBlogsAdmin,
+  deleteAnyBlog,
 } = require("../controllers/blogController");
 const { isAdmin } = require("../middleware/adminMiddleware");
 const { isAuthenticated } = require("../middleware/authMiddleware");
@@ -19,5 +20,6 @@ router.get("/:id", getSingleBlog);
 router.put("/:id", isAuthenticated, updateBlog);
 router.delete("/:id", isAuthenticated, deleteBlog);
 router.get("/admin/blogs", isAuthenticated, isAdmin, getAllBlogsAdmin);
+router.delete("/admin/blogs/:id", isAuthenticated, isAdmin, deleteAnyBlog);
 
 module.exports = router;
