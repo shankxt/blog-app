@@ -106,8 +106,12 @@ const loginUser = async (req, res) => {
     // Payload contains the logged-in user's ID
     // JWT_SECRET is used to sign the token
     // Token expires after 7 days
+
     const token = jwt.sign(
-      { userId: existingUser._id },
+      {
+        userId: existingUser._id,
+        role: existingUser.role,
+      },
       process.env.JWT_SECRET,
       { expiresIn: "7d" },
     );
